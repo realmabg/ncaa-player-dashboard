@@ -7503,7 +7503,7 @@ app_ui = ui.page_fluid(
                             lineup_forecast_payload(2027, "UC San Diego"),
                             allow_nan=False, separators=(",", ":"),
                         ),
-                        "data-src": "lineup/index.html?v=20261115",
+                        "data-src": "lineup/index.html?v=20261210d",
                     },
                     id="ucsd-lineup-frame",
                     title="UCSD lineup predictor",

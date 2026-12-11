@@ -3158,65 +3158,157 @@ function playerForecast(id) {
   return players?.[parts.join('')] ?? null;
 }
 
-function rotationForecast(minuteMap) {
-  let minutes = 0;
-  let forecastMinutes = 0;
+const FREE_THROW_PLAY_COST = 0.44;
+const NEUTRAL_OPPONENT_MISS_RATE = 0.50;
+
+function boundedRate(value) {
+  return Math.min(1, Math.max(0, value));
+}
+
+function lineupPlayerInputs(player, forecast) {
+  const useForecast = ['three', 'two', 'three_freq', 'two_freq', 'fta', 'usage', 'personal_tov', 'orb', 'drb']
+    .every(stat => Number.isFinite(forecast?.[stat]));
+  const attempts = useForecast ? forecast.three_freq + forecast.two_freq : 0;
+  const threeShare = boundedRate(attempts > 0 ? forecast.three_freq / attempts : player.threeRate ?? 0);
+  const threeAccuracy = boundedRate(useForecast ? forecast.three : (player.threePct ?? 0) / 100);
+  const fallbackEffectiveMakes = adjTSof(player) * 0.00935;
+  return {
+    useForecast,
+    usage: boundedRate(useForecast ? forecast.usage : (player.usg ?? 18) / 100),
+    turnover: boundedRate(useForecast ? forecast.personal_tov : (player.torate ?? 17) / 100),
+    freeThrowRate: Math.max(0, attempts > 0 ? forecast.fta / attempts : (player.ftr ?? 28) / 100),
+    freeThrowAccuracy: boundedRate(useForecast && Number.isFinite(forecast.ft) ? forecast.ft : 0.72),
+    threeShare,
+    threeAccuracy,
+    twoMakesPerAttempt: useForecast
+      ? (1 - threeShare) * boundedRate(forecast.two)
+      : Math.min(1 - threeShare, Math.max(0, fallbackEffectiveMakes - 1.5 * threeShare * threeAccuracy)),
+    offensiveRebound: boundedRate(useForecast ? forecast.orb : (player.oreb ?? 0) / 100),
+    defensiveRebound: boundedRate(useForecast ? forecast.drb : (player.dreb ?? 0) / 100),
+  };
+}
+
+function projectedStints(players, minutes) {
+  // The planner stores player minutes, so use a reproducible estimate of who
+  // shares the floor. Pack minutes across five slots on the same game clock.
+  const duration = Math.max(minutes / 5, ...players.map(player => player.minutes));
+  const boundaries = new Set([0, duration]);
+  const intervals = [];
+  let start = 0;
+  for (const player of players) {
+    const end = start + player.minutes;
+    const firstEnd = Math.min(end, duration);
+    intervals.push({ start, end: firstEnd, player });
+    boundaries.add(start);
+    boundaries.add(firstEnd);
+    start = Number((end % duration).toFixed(10));
+    if (end > duration && start > 0) {
+      intervals.push({ start: 0, end: start, player });
+      boundaries.add(start);
+    }
+  }
+  const times = [...boundaries].sort((a, b) => a - b);
+  return times.slice(1).map((end, index) => {
+    const start = times[index];
+    const active = intervals.filter(interval => interval.start <= start && interval.end >= end)
+      .map(interval => interval.player);
+    // A partial rotation represents only its assigned share of five-player minutes.
+    return { players: active, weight: (end - start) * active.length / 5 };
+  }).filter(stint => stint.weight > 1e-9);
+}
+
+function projectStint(players) {
+  const totalUsage = players.reduce((sum, player) => sum + player.usage, 0);
+  const sumShares = stat => players.reduce((sum, player) => sum + player[stat], 0);
+  const offensiveReboundRate = boundedRate(5 * sumShares('offensiveRebound') / players.length);
+  const defensiveReboundRate = boundedRate(5 * sumShares('defensiveRebound') / players.length);
+  let turnovers = 0;
+  let fieldGoals = 0;
+  let freeThrows = 0;
   let threes = 0;
   let threeMakes = 0;
-  let fieldGoals = 0;
-  let effectiveMakes = 0;
-  let freeThrows = 0;
-  let possessionsUsed = 0;
-  let turnovers = 0;
-  let offensiveRebounds = 0;
-  let defensiveRebounds = 0;
+  let twoMakes = 0;
+  let reboundChances = 0;
 
-  for (const [id, playerMinutes] of Object.entries(minuteMap)) {
-    const player = PLAYERS[id];
-    if (!player || playerMinutes <= 0) continue;
-    const forecast = playerForecast(id);
-    const useForecast = ['three', 'two', 'three_freq', 'two_freq', 'fta', 'usage', 'personal_tov', 'orb', 'drb']
-      .every(stat => Number.isFinite(forecast?.[stat]));
-    const usage = useForecast ? forecast.usage : (player.usg ?? 18) / 100;
-    const turnover = useForecast ? forecast.personal_tov : (player.torate ?? 17) / 100;
-    const accuracy = useForecast ? forecast.three : (player.threePct ?? 0) / 100;
-    const foulRate = (player.ftr ?? 28) / 100;
-    // Estimate fallback shot volume from used possessions, turnovers and free throws.
-    const fga = useForecast ? forecast.three_freq + forecast.two_freq :
-      usage * (1 - turnover) / (1 + 0.44 * foulRate);
-    const threeAttempts = useForecast ? forecast.three_freq : fga * (player.threeRate ?? 0);
-    const madeThrees = threeAttempts * accuracy;
-    const efgMakes = useForecast ? forecast.two_freq * forecast.two + 1.5 * madeThrees :
-      fga * adjTSof(player) * 0.00935;
+  for (const player of players) {
+    const share = totalUsage > 0 ? player.usage / totalUsage : 1 / players.length;
+    const playerTurnovers = share * player.turnover;
+    const attempts = (share - playerTurnovers) / (1 + FREE_THROW_PLAY_COST * player.freeThrowRate);
+    const fta = attempts * player.freeThrowRate;
+    const madeThrees = attempts * player.threeShare * player.threeAccuracy;
+    const madeTwos = attempts * player.twoMakesPerAttempt;
+    turnovers += playerTurnovers;
+    fieldGoals += attempts;
+    freeThrows += fta;
+    threes += attempts * player.threeShare;
+    threeMakes += madeThrees;
+    twoMakes += madeTwos;
+    reboundChances += attempts - madeTwos - madeThrees
+      + FREE_THROW_PLAY_COST * fta * (1 - player.freeThrowAccuracy);
+  }
 
+  // Each recovered miss starts another play within the same team possession.
+  // The geometric multiplier closes FGA + .44*FTA + TO - OReb = possessions.
+  const plays = 1 / Math.max(0.01, 1 - reboundChances * offensiveReboundRate);
+  const offensiveChances = reboundChances * plays;
+  const defensiveChances = NEUTRAL_OPPONENT_MISS_RATE
+    / (1 - NEUTRAL_OPPONENT_MISS_RATE * (1 - defensiveReboundRate));
+  return {
+    plays,
+    turnovers: turnovers * plays,
+    fieldGoals: fieldGoals * plays,
+    freeThrows: freeThrows * plays,
+    threes: threes * plays,
+    threeMakes: threeMakes * plays,
+    effectiveMakes: (twoMakes + 1.5 * threeMakes) * plays,
+    offensiveChances,
+    defensiveChances,
+    offensiveRebounds: offensiveChances * offensiveReboundRate,
+    defensiveRebounds: defensiveChances * defensiveReboundRate,
+  };
+}
+
+function rotationForecast(minuteMap) {
+  const players = [];
+  let minutes = 0;
+  let forecastMinutes = 0;
+  for (const [id, playerMinutes] of Object.entries(minuteMap).sort(([a], [b]) => a.localeCompare(b))) {
+    if (!PLAYERS[id] || !Number.isFinite(playerMinutes) || playerMinutes <= 0) continue;
+    const player = lineupPlayerInputs(PLAYERS[id], playerForecast(id));
+    players.push({ ...player, minutes: playerMinutes });
     minutes += playerMinutes;
-    if (useForecast) forecastMinutes += playerMinutes;
-    threes += threeAttempts * playerMinutes;
-    threeMakes += madeThrees * playerMinutes;
-    fieldGoals += fga * playerMinutes;
-    effectiveMakes += efgMakes * playerMinutes;
-    freeThrows += (useForecast ? forecast.fta : fga * foulRate) * playerMinutes;
-    possessionsUsed += usage * playerMinutes;
-    turnovers += usage * turnover * playerMinutes;
-    offensiveRebounds += (useForecast ? forecast.orb : (player.oreb ?? 0) / 100) * playerMinutes;
-    defensiveRebounds += (useForecast ? forecast.drb : (player.dreb ?? 0) / 100) * playerMinutes;
+    if (player.useForecast) {
+      forecastMinutes += playerMinutes;
+    }
+  }
+
+  const totals = {
+    possessions: 0, plays: 0, turnovers: 0, fieldGoals: 0, freeThrows: 0, threes: 0, threeMakes: 0,
+    effectiveMakes: 0, offensiveChances: 0, defensiveChances: 0, offensiveRebounds: 0, defensiveRebounds: 0,
+  };
+  for (const { players: active, weight } of projectedStints(players, minutes)) {
+    const stint = projectStint(active);
+    totals.possessions += weight;
+    for (const [stat, amount] of Object.entries(stint)) totals[stat] += amount * weight;
   }
 
   const percent = (numerator, denominator) => denominator > 0 ? 100 * numerator / denominator : null;
   return {
     minutes, forecastMinutes,
-    three: percent(threeMakes, threes),
-    threeRate: percent(threes, fieldGoals),
-    efg: percent(effectiveMakes, fieldGoals),
-    ftr: percent(freeThrows, fieldGoals),
-    turnover: percent(turnovers, possessionsUsed),
-    // Scale the minutes-weighted rebound shares to five players on court.
-    rebound: percent(5 * offensiveRebounds, minutes),
-    defensiveRebound: percent(5 * defensiveRebounds, minutes),
+    fieldGoalsPer100: percent(totals.fieldGoals, totals.possessions),
+    freeThrowsPer100: percent(totals.freeThrows, totals.possessions),
+    three: percent(totals.threeMakes, totals.threes),
+    threeRate: percent(totals.threes, totals.fieldGoals),
+    efg: percent(totals.effectiveMakes, totals.fieldGoals),
+    ftr: percent(totals.freeThrows, totals.fieldGoals),
+    // Same personal-use denominator as Ratings' Estimated TO%.
+    turnover: percent(totals.turnovers, totals.plays),
+    rebound: percent(totals.offensiveRebounds, totals.offensiveChances),
+    defensiveRebound: percent(totals.defensiveRebounds, totals.defensiveChances),
   };
 }
 
-function renderProjectionSource(view, { minutes, forecastMinutes }) {
+function renderProjectionSource(view, { minutes, forecastMinutes, fieldGoalsPer100, freeThrowsPer100 }) {
   const status = document.getElementById(view + '-projection-source');
   if (!minutes) {
     status.textContent = 'Assign minutes to see projected stats.';
@@ -3227,6 +3319,10 @@ function renderProjectionSource(view, { minutes, forecastMinutes }) {
   const parts = [context];
   if (forecastMinutes) parts.push(`Ratings for ${forecastMinutes} of ${minutes} min · Games through ${ratingsForecast.through}`);
   if (fallback) parts.push(`Aaron’s Big West inputs for ${fallback} min`);
+  if (Number.isFinite(fieldGoalsPer100) && Number.isFinite(freeThrowsPer100)) {
+    parts.push(`${fieldGoalsPer100.toFixed(1)} FGA and ${freeThrowsPer100.toFixed(1)} FTA per 100 possessions`);
+  }
+  parts.push('Rebound chances use estimated stints');
   parts.push('Team efficiency uses Aaron’s model');
   status.textContent = parts.join(' · ');
 }
