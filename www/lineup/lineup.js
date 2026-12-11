@@ -797,6 +797,20 @@ function updateRatings() {
   window._offFloor = projOffRtgFloor;
   window._offCeil  = projOffRtgCeil;
   updateProjectionTable(projOffRtg, projDRtg, proj3Pct, proj3PR, projFTR, projOReb, projTORate, projDReb, projOffRtgFloor, projOffRtgCeil);
+  standingsProjection = players.length === 5 && totalMinAssigned > 0 ? {
+    team: 'UCSD 2026–27 projection',
+    projection: true,
+    score: rotationBPM,
+    netrtg: projOffRtg - projDRtg,
+    ortg: projOffRtg,
+    drtg: projDRtg,
+    efgO: projEFG,
+    threeO: proj3Pct,
+    threeRate: proj3PR,
+    ftr: projFTR,
+    orbO: projOReb,
+    toO: projTORate,
+  } : null;
   renderStandingsTable();
 
   // Keep spacing score hidden but computed for generateFitAssessment
@@ -848,6 +862,8 @@ function setBar(id, val, min, max) {
 }
 
 function resetRatings() {
+  standingsProjection = null;
+  renderStandingsTable();
   ['rating-bpr','rating-off','rating-space','rating-tier','rating-rotation'].forEach(id => {
     const el = document.getElementById(id);
     if (el) { el.textContent = '—'; el.className = 'rating-val c-muted'; }
@@ -1398,11 +1414,12 @@ function buildSkillTranslation(p) {
   '</div>';
 }
 
+let standingsProjection = null;
+
 const BW_STANDINGS = [
   { team: 'UC Irvine', bpm: 12.6,       rec: '23-12', conf: '15-5',  netrtg: +5.71, ortg: 104.6, drtg: 98.9,  adjT: 68.4, oe: 106.7, de: 95.7,  efgO: 51.5, efgD: 44.5, toO: 17.9, orbO: 31.9, threeO: 36.1, threeD: 32.6, ftr: 35.9, threeRate: 28.0, color: 'var(--blue-light)' },
   { team: 'Hawaii', bpm: 11.1,          rec: '24-9',  conf: '14-6',  netrtg: +5.58, ortg: 107.2, drtg: 101.6, adjT: 69.8, oe: 107.9, de: 100.9, efgO: 52.8, efgD: 48.3, toO: 18.4, orbO: 29.2, threeO: 32.9, threeD: 30.7, ftr: 41.4, threeRate: 39.8, color: 'var(--green)' },
   { team: 'UC San Diego',    rec: '23-11', conf: '12-8',  netrtg: +4.30, ortg: 107.8, drtg: 103.5, adjT: 67.3, oe: 103.0, de: 100.4, efgO: 50.4, efgD: 48.3, toO: 17.0, orbO: 25.6, threeO: 30.9, threeD: 31.9, ftr: 31.2, threeRate: 42.3, color: '#c8a84b', highlight: true },
-  { team: '↗ UCSD 2026-27', rec: 'PROJ',  conf: '—',    netrtg: +7.0,  ortg: 108.5, drtg: 101.5, adjT: 68.5, oe: 107.5, de: 100.8, efgO: 52.5, efgD: 48.0, toO: 16.8, orbO: 29.5, threeO: 35.0, threeD: 31.5, ftr: 36.5, threeRate: 45.0, color: '#c8a84b', projection: true },
   { team: 'Cal St. Fullerton', bpm: 4.9,rec:'18-16', conf: '12-8',  netrtg: +0.02, ortg: 109.3, drtg: 109.3, adjT: 72.9, oe: 108.0, de: 106.3, efgO: 52.6, efgD: 54.6, toO: 15.0, orbO: 23.5, threeO: 35.7, threeD: 33.9, ftr: 51.4, threeRate: 34.2, color: 'var(--muted)' },
   { team: 'CSUN', bpm: 4.9,            rec: '20-14', conf: '12-8',  netrtg: -0.68, ortg: 108.9, drtg: 109.6, adjT: 73.6, oe: 107.2, de: 104.9, efgO: 51.3, efgD: 50.7, toO: 17.1, orbO: 32.9, threeO: 32.0, threeD: 34.5, ftr: 34.2, threeRate: 32.0, color: 'var(--red)' },
   { team: 'UC Santa Barbara', bpm: 7.2, rec:'18-14', conf: '11-9',  netrtg: +2.95, ortg: 113.3, drtg: 110.8, adjT: 64.4, oe: 113.8, de: 107.3, efgO: 56.0, efgD: 51.5, toO: 19.0, orbO: 30.4, threeO: 38.3, threeD: 31.9, ftr: 53.6, threeRate: 44.1, color: 'var(--muted)' },
@@ -1476,7 +1493,8 @@ function renderStandingsTable() {
 
   const cols = [
     { label: 'Team',      key: 'team',      w: '120px' },
-    { label: 'Conf',      key: 'conf',      w: '46px' },
+    { label: 'Conf W–L',  key: 'conf',      w: '63px' },
+    { label: 'Rot. score', key: 'score',    w: '56px' },
     { label: 'NetRtg',   key: 'netrtg',    w: '56px' },
     { label: 'ORtg',     key: 'ortg',      w: '48px' },
     { label: 'DRtg',     key: 'drtg',      w: '48px' },
@@ -1499,30 +1517,28 @@ function renderStandingsTable() {
   html += `</div>`;
 
   // Get min/max for each numeric col for coloring
-  const numCols = cols.filter(c => c.key !== 'team' && c.key !== 'conf');
+  const numCols = cols.filter(c => !['team', 'conf', 'score'].includes(c.key));
   const minMax = {};
   numCols.forEach(c => {
     const vals = BW_STANDINGS.map(t => t[c.key]);
     minMax[c.key] = { min: Math.min(...vals), max: Math.max(...vals) };
   });
 
-  // Good direction per stat
-  const higherBetter = { netrtg: true, ortg: true, oe: true, efgO: true, toO: false, orbO: true, threeO: true, threeD: false, adjT: null };
-  const lowerBetter  = { drtg: true, de: true, efgD: true, threeD: true };
-
-  BW_STANDINGS.forEach(t => {
+  const rows = BW_STANDINGS.flatMap(team => team.highlight && standingsProjection
+    ? [team, standingsProjection] : [team]);
+  rows.forEach(t => {
     const isUCSD = t.highlight;
     const isProj = t.projection;
     const rowBg = isProj ? 'var(--gold-tint)' : isUCSD ? 'color-mix(in srgb, var(--gold) 5%, transparent)' : 'transparent';
     const borderTop = isProj ? 'border-top:1px dashed var(--gold-dim);' : '';
     html += `<div style="display:flex;gap:0;padding:4px 0;border-bottom:1px solid var(--border);background:${rowBg};${borderTop}">`;
     cols.forEach(c => {
-      let val = t[c.key];
-      if (val === undefined) {
+      const val = t[c.key];
+      if (val == null) {
         html += `<div style="width:${c.w};font-size:10px;color:var(--muted);flex-shrink:0;padding-right:6px;">—</div>`;
         return;
       }
-      let dispVal = typeof val === 'number' ? (c.key === 'netrtg' ? (val > 0 ? '+' : '') + val.toFixed(2) : val.toFixed(1)) : val;
+      let dispVal = typeof val === 'number' ? (['netrtg', 'score'].includes(c.key) && val >= 0 ? '+' : '') + val.toFixed(c.key === 'netrtg' ? 2 : 1) : val;
       let cellColor = (isUCSD || isProj) ? 'var(--gold)' : 'var(--text)';
 
       if (typeof val === 'number' && !['team','conf'].includes(c.key) && !isProj) {
@@ -1539,26 +1555,7 @@ function renderStandingsTable() {
 
       const fw = ((isUCSD || isProj) && c.key === 'team') ? '500' : '400';
       const italic = isProj ? 'font-style:italic;' : '';
-      let cellContent = dispVal;
-      // Show BPM next to record column
-      if (c.key === 'conf' && t.bpm !== undefined) {
-        const bpmSign = t.bpm >= 0 ? '+' : '';
-        const bpmCol  = t.bpm >= 5 ? 'var(--green)' : t.bpm >= 2 ? 'var(--gold)' : t.bpm >= 0 ? 'var(--muted)' : 'var(--red)';
-        cellContent = dispVal + `<span style="font-size:9px;color:${bpmCol};margin-left:4px;">${bpmSign}${t.bpm.toFixed(1)}</span>`;
-      }
-      // For UCSD projected row — show live BPM
-      if (c.key === 'conf' && t.projection) {
-        const liveBPM = window._liveBPM !== undefined ? window._liveBPM : '—';
-        const bpmSign = typeof liveBPM === 'number' && liveBPM >= 0 ? '+' : '';
-        const bpmCol  = typeof liveBPM === 'number' ? (liveBPM >= 5 ? 'var(--green)' : liveBPM >= 2 ? 'var(--gold)' : liveBPM >= 0 ? 'var(--muted)' : 'var(--red)') : 'var(--muted)';
-        const bpmStr  = typeof liveBPM === 'number' ? bpmSign + liveBPM.toFixed(1) : liveBPM;
-        cellContent = dispVal + `<span style="font-size:9px;color:${bpmCol};margin-left:4px;">${bpmStr}</span>`;
-      }
-      // For UCSD actual row — show actual BPM
-      if (c.key === 'conf' && t.highlight) {
-        cellContent = dispVal + `<span style="font-size:9px;color:var(--gold);margin-left:4px;">+5.4</span>`;
-      }
-      html += `<div style="width:${c.w};font-size:10px;color:${cellColor};flex-shrink:0;padding-right:6px;font-weight:${fw};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${italic}">${cellContent}</div>`;
+      html += `<div style="width:${c.w};font-size:10px;color:${cellColor};flex-shrink:0;padding-right:6px;font-weight:${fw};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${italic}">${dispVal}</div>`;
     });
     html += `</div>`;
   });
@@ -1878,19 +1875,6 @@ function updateProjectionTable(projOrtg, projDrtg, proj3Pct, proj3PR, projFTR, p
   setDelta('delta-oreb',    (projOReb ?? NaN) - actual.oreb,        '%', 'higher');
   setDelta('delta-torate',  (projTORate ?? NaN) - actual.torate,    '%', 'lower');
   setDelta('delta-dreb',    (projDReb ?? NaN) - actual.dreb,      '%', 'higher');
-
-  // Also update BW standings projected row
-  const projRow = BW_STANDINGS.find(t => t.projection);
-  if (projRow) {
-    projRow.netrtg = +netrtg.toFixed(1);
-    projRow.ortg   = +projOrtg.toFixed(1);
-    projRow.drtg   = +projDrtg.toFixed(1);
-    projRow.threeO = proj3Pct === null ? null : +proj3Pct.toFixed(1);
-    projRow.threeRate = proj3PR === null ? null : +proj3PR.toFixed(1);
-    projRow.ftr    = projFTR === null ? null : +projFTR.toFixed(1);
-    projRow.orbO   = projOReb === null ? null : +projOReb.toFixed(1);
-    projRow.toO    = projTORate === null ? null : +projTORate.toFixed(1);
-  }
 }
 
 
