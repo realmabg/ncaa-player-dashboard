@@ -105,15 +105,13 @@ jobs:
           releases=https://github.com/sportsdataverse/sportsdataverse-data/releases/download
           echo "Downloading NCAA rosters from SportsDataverse"
           "${pull[@]}" "$releases/ncaa_mbb_team_rosters/ncaa_mbb_team_rosters_${SEASON}.csv.gz" -o "$inputs/rosters.csv.gz"
-          echo "Downloading Torvik team results"
-          "${pull[@]}" "https://barttorvik.com/${SEASON}_team_results.csv" -o "$inputs/teams.csv"
           echo "Downloading Torvik advanced game box scores"
           "${pull[@]}" "https://barttorvik.com/${SEASON}_all_advgames.json.gz" -o "$inputs/games.json.gz"
           options=()
           [[ "$VERIFY_WORKSPACE" != "true" ]] || options+=(--verify-workspace)
           python -m ratings.projections.daily_projection_refresh "$RUNNER_TEMP/player-ratings.csv" "${options[@]}" \
             --workspace "$RUNNER_TEMP/projection-workspace" \
-            --rosters "$inputs/rosters.csv.gz" --teams "$inputs/teams.csv" --games "$inputs/games.json.gz" \
+            --rosters "$inputs/rosters.csv.gz" --teams "ratings/projections/teams-2027.csv" --games "$inputs/games.json.gz" \
             --audit-dir "$RUNNER_TEMP/projection-audit" --output-dir "$RUNNER_TEMP/projections"
           python -c 'from ratings.projections.validate import validate; import json,sys; print(validate(json.load(open(sys.argv[1]))))' "$RUNNER_TEMP/projections/player_projections.json"
           if [[ "$VERIFY_WORKSPACE" == "true" ]]; then

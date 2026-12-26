@@ -1,0 +1,366 @@
+team,conf
+Abilene Christian,UAC
+Air Force,MWC
+Akron,MAC
+Alabama,SEC
+Alabama A&M,SWAC
+Alabama St.,SWAC
+Albany,AE
+Alcorn St.,SWAC
+American,Pat
+Appalachian St.,SB
+Arizona,B12
+Arizona St.,B12
+Arkansas,SEC
+Arkansas Pine Bluff,SWAC
+Arkansas St.,SB
+Army,Pat
+Auburn,SEC
+Austin Peay,UAC
+BYU,B12
+Ball St.,MAC
+Baylor,B12
+Bellarmine,ASun
+Belmont,MVC
+Bethune Cookman,SWAC
+Binghamton,AE
+Boise St.,P12
+Boston College,ACC
+Boston University,Pat
+Bowling Green,MAC
+Bradley,MVC
+Brown,Ivy
+Bryant,AE
+Bucknell,Pat
+Buffalo,MAC
+Butler,BE
+Cal Baptist,BW
+Cal Poly,BW
+Cal St. Bakersfield,BW
+Cal St. Fullerton,BW
+Cal St. Northridge,BW
+California,ACC
+Campbell,CAA
+Canisius,Metro
+Central Arkansas,UAC
+Central Connecticut,NEC
+Central Michigan,MAC
+Charleston,CAA
+Charleston Southern,BSth
+Charlotte,Amer
+Chattanooga,SC
+Chicago St.,NEC
+Cincinnati,B12
+Clemson,ACC
+Cleveland St.,Horz
+Coastal Carolina,SB
+Colgate,Pat
+Colorado,B12
+Colorado St.,P12
+Columbia,Ivy
+Connecticut,BE
+Coppin St.,MEAC
+Cornell,Ivy
+Creighton,BE
+Dartmouth,Ivy
+Davidson,A10
+Dayton,A10
+DePaul,BE
+Delaware,CUSA
+Delaware St.,MEAC
+Denver,WCC
+Detroit Mercy,Horz
+Drake,MVC
+Drexel,CAA
+Duke,ACC
+Duquesne,A10
+East Carolina,Amer
+East Tennessee St.,SC
+East Texas A&M,Slnd
+Eastern Illinois,OVC
+Eastern Kentucky,UAC
+Eastern Michigan,MAC
+Eastern Washington,BSky
+Elon,CAA
+Evansville,MVC
+FIU,CUSA
+Fairfield,Metro
+Fairleigh Dickinson,NEC
+Florida,SEC
+Florida A&M,SWAC
+Florida Atlantic,Amer
+Florida Gulf Coast,ASun
+Florida St.,ACC
+Fordham,A10
+Fresno St.,P12
+Furman,SC
+Gardner Webb,BSth
+George Mason,A10
+George Washington,A10
+Georgetown,BE
+Georgia,SEC
+Georgia Southern,SB
+Georgia St.,SB
+Georgia Tech,ACC
+Gonzaga,P12
+Grambling St.,SWAC
+Grand Canyon,MWC
+Green Bay,Horz
+Hampton,CAA
+Harvard,Ivy
+Hawaii,MWC
+High Point,BSth
+Hofstra,CAA
+Holy Cross,Pat
+Houston,B12
+Houston Christian,Slnd
+Howard,MEAC
+IU Indy,Horz
+Idaho,BSky
+Idaho St.,BSky
+Illinois,B10
+Illinois Chicago,MVC
+Illinois St.,MVC
+Incarnate Word,Slnd
+Indiana,B10
+Indiana St.,MVC
+Iona,Metro
+Iowa,B10
+Iowa St.,B12
+Jackson St.,SWAC
+Jacksonville,ASun
+Jacksonville St.,CUSA
+James Madison,SB
+Kansas,B12
+Kansas St.,B12
+Kennesaw St.,CUSA
+Kent St.,MAC
+Kentucky,SEC
+LIU,NEC
+LSU,SEC
+La Salle,A10
+Lafayette,Pat
+Lamar,Slnd
+Le Moyne,NEC
+Lehigh,Pat
+Liberty,CUSA
+Lindenwood,OVC
+Lipscomb,ASun
+Little Rock,UAC
+Long Beach St.,BW
+Longwood,BSth
+Louisiana,SB
+Louisiana Monroe,SB
+Louisiana Tech,SB
+Louisville,ACC
+Loyola Chicago,A10
+Loyola MD,Pat
+Loyola Marymount,WCC
+Maine,AE
+Manhattan,Metro
+Marist,Metro
+Marquette,BE
+Marshall,SB
+Maryland,B10
+Maryland Eastern Shore,MEAC
+Massachusetts,MAC
+McNeese St.,Slnd
+Memphis,Amer
+Mercer,SC
+Mercyhurst,NEC
+Merrimack,Metro
+Miami FL,ACC
+Miami OH,MAC
+Michigan,B10
+Michigan St.,B10
+Middle Tennessee,CUSA
+Milwaukee,Horz
+Minnesota,B10
+Mississippi,SEC
+Mississippi St.,SEC
+Mississippi Valley St.,SWAC
+Missouri,SEC
+Missouri St.,CUSA
+Monmouth,CAA
+Montana,BSky
+Montana St.,BSky
+Morehead St.,OVC
+Morgan St.,MEAC
+Mount St. Mary's,Metro
+Murray St.,MVC
+N.C. State,ACC
+NJIT,AE
+Navy,Pat
+Nebraska,B10
+Nebraska Omaha,Sum
+Nevada,MWC
+New Hampshire,AE
+New Haven,NEC
+New Mexico,MWC
+New Mexico St.,CUSA
+New Orleans,Slnd
+Niagara,Metro
+Nicholls St.,Slnd
+Norfolk St.,MEAC
+North Alabama,UAC
+North Carolina,ACC
+North Carolina A&T,CAA
+North Carolina Central,MEAC
+North Dakota,Sum
+North Dakota St.,Sum
+North Florida,ASun
+North Texas,Amer
+Northeastern,CAA
+Northern Arizona,BSky
+Northern Colorado,BSky
+Northern Illinois,Horz
+Northern Iowa,MVC
+Northern Kentucky,Horz
+Northwestern,B10
+Northwestern St.,Slnd
+Notre Dame,ACC
+Oakland,Horz
+Ohio,MAC
+Ohio St.,B10
+Oklahoma,SEC
+Oklahoma St.,B12
+Old Dominion,SB
+Oral Roberts,Sum
+Oregon,B10
+Oregon St.,P12
+Pacific,WCC
+Penn,Ivy
+Penn St.,B10
+Pepperdine,WCC
+Pittsburgh,ACC
+Portland,WCC
+Portland St.,BSky
+Prairie View A&M,SWAC
+Presbyterian,BSth
+Princeton,Ivy
+Providence,BE
+Purdue,B10
+Purdue Fort Wayne,Horz
+Queens,ASun
+Quinnipiac,Metro
+Radford,BSth
+Rhode Island,A10
+Rice,Amer
+Richmond,A10
+Rider,Metro
+Robert Morris,Horz
+Rutgers,B10
+SIU Edwardsville,OVC
+SMU,ACC
+Sacramento St.,BW
+Sacred Heart,Metro
+Saint Joseph's,A10
+Saint Louis,A10
+Saint Mary's,WCC
+Saint Peter's,Metro
+Sam Houston St.,CUSA
+Samford,SC
+San Diego,WCC
+San Diego St.,P12
+San Francisco,WCC
+San Jose St.,MWC
+Santa Clara,WCC
+Seattle,WCC
+Seton Hall,BE
+Siena,Metro
+South Alabama,SB
+South Carolina,SEC
+South Carolina St.,MEAC
+South Dakota,Sum
+South Dakota St.,Sum
+South Florida,Amer
+Southeast Missouri St.,OVC
+Southeastern Louisiana,Slnd
+Southern,SWAC
+Southern Illinois,MVC
+Southern Indiana,OVC
+Southern Miss,SB
+Southern Utah,BSky
+St. Bonaventure,A10
+St. John's,BE
+St. Thomas,Sum
+Stanford,ACC
+Stephen F. Austin,Slnd
+Stetson,ASun
+Stonehill,NEC
+Stony Brook,CAA
+Syracuse,ACC
+TCU,B12
+Tarleton St.,UAC
+Temple,Amer
+Tennessee,SEC
+Tennessee Martin,OVC
+Tennessee St.,OVC
+Tennessee Tech,SC
+Texas,SEC
+Texas A&M,SEC
+Texas A&M Corpus Chris,Slnd
+Texas Southern,SWAC
+Texas St.,P12
+Texas Tech,B12
+The Citadel,SC
+Toledo,MAC
+Towson,CAA
+Troy,SB
+Tulane,Amer
+Tulsa,Amer
+UAB,Amer
+UC Davis,MWC
+UC Irvine,BW
+UC Riverside,BW
+UC San Diego,BW
+UC Santa Barbara,BW
+UCF,B12
+UCLA,B10
+UMBC,AE
+UMKC,Sum
+UMass Lowell,AE
+UNC Asheville,BSth
+UNC Greensboro,SC
+UNC Wilmington,CAA
+UNLV,MWC
+USC,B10
+USC Upstate,BSth
+UT Arlington,UAC
+UT Rio Grande Valley,Slnd
+UTEP,MWC
+UTSA,Amer
+Utah,B12
+Utah St.,P12
+Utah Tech,BSky
+Utah Valley,BW
+VCU,A10
+VMI,SC
+Valparaiso,MVC
+Vanderbilt,SEC
+Vermont,AE
+Villanova,BE
+Virginia,ACC
+Virginia Tech,ACC
+Wagner,NEC
+Wake Forest,ACC
+Washington,B10
+Washington St.,P12
+Weber St.,BSky
+West Florida,ASun
+West Georgia,UAC
+West Virginia,B12
+Western Carolina,SC
+Western Illinois,OVC
+Western Kentucky,CUSA
+Western Michigan,MAC
+Wichita St.,Amer
+William & Mary,CAA
+Winthrop,BSth
+Wisconsin,B10
+Wofford,SC
+Wright St.,Horz
+Wyoming,MWC
+Xavier,BE
+Yale,Ivy
+Youngstown St.,Horz
