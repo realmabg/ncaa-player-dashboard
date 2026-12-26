@@ -22,6 +22,11 @@ def fetch_history(keys):
         return json.load(response)
 
 
+def identity(game):
+    return (str(game["game_date"]).removesuffix("T00:00:00.000Z"),
+            sorted(str(game[field]) for field in ("home_team_id", "away_team_id")))
+
+
 def accepted_rows(gaps, history):
     accepted = {}
     for item in history:
@@ -29,10 +34,8 @@ def accepted_rows(gaps, history):
         if key not in gaps:
             continue
         game = gaps[key]
-        if (item["game_date"] != game["game_date"] or
-                {item["home_team_id"], item["away_team_id"]} !=
-                {game["home_team_id"], game["away_team_id"]}):
-            raise ValueError(f"History game mismatch: {key}")
+        if identity(item) != identity(game):
+            raise ValueError(f"History game mismatch: {key}, local={identity(game)}, history={identity(item)}")
         if (key in accepted or not item["revision"] or
                 not isinstance(item["rows"], list) or not item["rows"]):
             raise ValueError(f"Invalid accepted input: {key}")
