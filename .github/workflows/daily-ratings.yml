@@ -22,6 +22,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   calculate:
+    permissions:
+      contents: read
+      id-token: write
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 100
@@ -56,6 +59,7 @@ jobs:
         id: build
         if: steps.check.outputs.current != 'true'
         env:
+          RECOVER_SUPABASE_HISTORY: "true"
           RECHECK: ${{ inputs.recheck_season }}
         run: bash ratings/daily/run_isolated.sh
       - uses: actions/cache/save@v4

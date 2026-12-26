@@ -1344,6 +1344,9 @@ def main():
         if pending_writes:
             store.query("\n".join(pending_writes))
         print(dict(count))
+        if not args.dry_run and os.getenv("RECOVER_SUPABASE_HISTORY") == "true":
+            from recover_history import recover
+            recover(season, cutoff)
         games, statuses = (dry_games, dry_statuses) if args.dry_run else store.load_season(season, cutoff)
         teams = {r["id"]: r["team"] for r in feed_rows(inputs, "team_ids", season)}
         roster = list(feed_rows(inputs, "team_rosters", season))
