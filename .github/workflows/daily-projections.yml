@@ -52,9 +52,8 @@ jobs:
         env:
           VERIFY_WORKSPACE: ${{ inputs.verify_workspace }}
         run: |
-          curl --fail --silent --show-error --retry 3 --max-time 60 \
-            "https://raw.githubusercontent.com/realmabg/ncaa-player-dashboard/ratings-data/player-ratings.csv?run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
-            --output "$RUNNER_TEMP/player-ratings.csv"
+          git fetch --no-tags --depth=1 origin refs/heads/ratings-data
+          git show FETCH_HEAD:player-ratings.csv > "$RUNNER_TEMP/player-ratings.csv"
           options=()
           [[ "$VERIFY_WORKSPACE" != "true" ]] || options+=(--verify-workspace)
           target=$(python -m ratings.projections.daily_projection_refresh "$RUNNER_TEMP/player-ratings.csv" --target "${options[@]}")
@@ -106,11 +105,10 @@ jobs:
           releases=https://github.com/sportsdataverse/sportsdataverse-data/releases/download
           echo "Downloading NCAA rosters from SportsDataverse"
           "${pull[@]}" "$releases/ncaa_mbb_team_rosters/ncaa_mbb_team_rosters_${SEASON}.csv.gz" -o "$inputs/rosters.csv.gz"
-          torvik=( "${pull[@]}" --user-agent "Mozilla/5.0 (NCAA Player Dashboard; https://github.com/realmabg/ncaa-player-dashboard)" )
           echo "Downloading Torvik team results"
-          "${torvik[@]}" "https://barttorvik.com/${SEASON}_team_results.csv" -o "$inputs/teams.csv"
+          "${pull[@]}" "https://barttorvik.com/${SEASON}_team_results.csv" -o "$inputs/teams.csv"
           echo "Downloading Torvik advanced game box scores"
-          "${torvik[@]}" "https://barttorvik.com/${SEASON}_all_advgames.json.gz" -o "$inputs/games.json.gz"
+          "${pull[@]}" "https://barttorvik.com/${SEASON}_all_advgames.json.gz" -o "$inputs/games.json.gz"
           options=()
           [[ "$VERIFY_WORKSPACE" != "true" ]] || options+=(--verify-workspace)
           python -m ratings.projections.daily_projection_refresh "$RUNNER_TEMP/player-ratings.csv" "${options[@]}" \
