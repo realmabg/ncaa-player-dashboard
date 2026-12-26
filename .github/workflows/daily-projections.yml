@@ -1,0 +1,171 @@
+name: Refresh player projections after Ratings
+
+on:
+  # Retry after upstream feeds catch up, even when Ratings has not run again.
+  schedule:
+    - cron: '17 16 * * *'
+      timezone: America/Los_Angeles
+  workflow_run:
+    workflows: ["Daily player ratings"]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      verify_workspace:
+        description: Rebuild in GitHub for verification without publishing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-player-projections
+  cancel-in-progress: false
+
+jobs:
+  forecast:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' ||
+       (github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.conclusion == 'success' &&
+        (github.event.workflow_run.event == 'schedule' ||
+         github.event.workflow_run.event == 'workflow_dispatch')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    outputs:
+      generated: ${{ steps.forecast.outputs.generated }}
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Check the published Ratings cutoff
+        id: cutoff
+        env:
+          VERIFY_WORKSPACE: ${{ inputs.verify_workspace }}
+        run: |
+          curl --fail --silent --show-error --retry 3 --max-time 60 \
+            "https://raw.githubusercontent.com/realmabg/ncaa-player-dashboard/ratings-data/player-ratings.csv?run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --output "$RUNNER_TEMP/player-ratings.csv"
+          options=()
+          [[ "$VERIFY_WORKSPACE" != "true" ]] || options+=(--verify-workspace)
+          target=$(python -m ratings.projections.daily_projection_refresh "$RUNNER_TEMP/player-ratings.csv" --target "${options[@]}")
+          if [[ -n "$target" ]]; then
+            read -r season cutoff <<< "$target"
+            echo "season=$season" >> "$GITHUB_OUTPUT"
+            echo "Projection target: $cutoff" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Prepare the private forecasting workspace
+        id: workspace
+        if: steps.cutoff.outputs.season != ''
+        env:
+          WORKSPACE_URL: ${{ secrets.PROJECTION_WORKSPACE_URL }}
+          WORKSPACE_TOKEN: ${{ secrets.PROJECTION_WORKSPACE_TOKEN }}
+          WORKSPACE_SHA256: ${{ vars.PROJECTION_WORKSPACE_SHA256 }}
+        run: |
+          if [[ -z "$WORKSPACE_URL" || -z "$WORKSPACE_SHA256" ]]; then
+            echo "::error::The private forecasting workspace bundle is not configured."
+            echo "Forecast skipped. The private workspace bundle is not configured." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [[ ! "$WORKSPACE_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]]; then
+            echo "::error::PROJECTION_WORKSPACE_SHA256 must be a SHA-256 digest."
+            exit 1
+          fi
+          auth=()
+          if [[ -n "$WORKSPACE_TOKEN" ]]; then
+            auth=(--header "Authorization: Bearer $WORKSPACE_TOKEN")
+          fi
+          archive="$RUNNER_TEMP/projection-workspace.tar.gz"
+          curl --fail --silent --retry 3 --max-time 180 --location \
+            --proto '=https' --proto-redir '=https' "${auth[@]}" \
+            "$WORKSPACE_URL" --output "$archive"
+          echo "$WORKSPACE_SHA256  $archive" | sha256sum --check --status
+          mkdir "$RUNNER_TEMP/projection-workspace"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/projection-workspace" --no-same-owner --no-same-permissions
+          python -m pip install -r "$RUNNER_TEMP/projection-workspace/requirements-pymc-lock.txt"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Build the player forecasts
+        id: forecast
+        if: steps.workspace.outputs.ready == 'true'
+        env:
+          SEASON: ${{ steps.cutoff.outputs.season }}
+          VERIFY_WORKSPACE: ${{ inputs.verify_workspace }}
+        run: |
+          inputs="$RUNNER_TEMP/projection-inputs"
+          mkdir "$inputs"
+          pull=(curl --fail --silent --show-error --retry 3 --max-time 60 --location)
+          releases=https://github.com/sportsdataverse/sportsdataverse-data/releases/download
+          echo "Downloading NCAA rosters from SportsDataverse"
+          "${pull[@]}" "$releases/ncaa_mbb_team_rosters/ncaa_mbb_team_rosters_${SEASON}.csv.gz" -o "$inputs/rosters.csv.gz"
+          torvik=( "${pull[@]}" --user-agent "Mozilla/5.0 (NCAA Player Dashboard; https://github.com/realmabg/ncaa-player-dashboard)" )
+          echo "Downloading Torvik team results"
+          "${torvik[@]}" "https://barttorvik.com/${SEASON}_team_results.csv" -o "$inputs/teams.csv"
+          echo "Downloading Torvik advanced game box scores"
+          "${torvik[@]}" "https://barttorvik.com/${SEASON}_all_advgames.json.gz" -o "$inputs/games.json.gz"
+          options=()
+          [[ "$VERIFY_WORKSPACE" != "true" ]] || options+=(--verify-workspace)
+          python -m ratings.projections.daily_projection_refresh "$RUNNER_TEMP/player-ratings.csv" "${options[@]}" \
+            --workspace "$RUNNER_TEMP/projection-workspace" \
+            --rosters "$inputs/rosters.csv.gz" --teams "$inputs/teams.csv" --games "$inputs/games.json.gz" \
+            --audit-dir "$RUNNER_TEMP/projection-audit" --output-dir "$RUNNER_TEMP/projections"
+          python -c 'from ratings.projections.validate import validate; import json,sys; print(validate(json.load(open(sys.argv[1]))))' "$RUNNER_TEMP/projections/player_projections.json"
+          if [[ "$VERIFY_WORKSPACE" == "true" ]]; then
+            echo "Hosted model verification passed. Forecasts were not published." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "generated=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.forecast.outputs.generated == 'true'
+        with:
+          name: daily-projections
+          path: |
+            ${{ runner.temp }}/projections/player_projections.json
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: forecast
+    if: needs.forecast.outputs.generated == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: daily-projections
+          path: ${{ runner.temp }}/projections
+      - name: Publish the forecast snapshots on main
+        id: publish
+        run: |
+          python - "$RUNNER_TEMP/projections" <<'PY'
+          import json, shutil, sys
+          from pathlib import Path
+          from ratings.projections.daily_projection_refresh import SNAPSHOT_PATH, snapshot_cutoff
+          from ratings.projections.validate import validate
+
+          draft = Path(sys.argv[1]) / SNAPSHOT_PATH.name
+          if validate(json.loads(draft.read_text())) > snapshot_cutoff(SNAPSHOT_PATH)[1]:
+              shutil.copyfile(draft, SNAPSHOT_PATH)
+          PY
+          git add ratings/projections/player_projections.json
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Refresh daily rest-of-season projections"
+          git push origin HEAD:main

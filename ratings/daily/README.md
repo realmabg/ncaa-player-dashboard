@@ -1,17 +1,10 @@
-# Daily BPM, RAPM, and EPM
+# Daily BPM, RAPM and EPM
 
-The data job is scheduled for 6:30 a.m. Pacific on the default branch, with
-an 8:17 a.m. Pacific catch-up trigger. Each scheduled run reads the public CSV
-and skips calculation if the ratings and efficiency feed already covers the
-previous Pacific calendar day. When the cutoff cannot be verified, the job
-attempts a normal refresh. Manual dispatch runs the refresh directly. Pull
-requests run a calculation without a database connection in a separate
-concurrency group. Production runs require
-the Actions secret `RATINGS_DATABASE_URL`, a TLS-enabled Supabase session
-pooler URI for an approved `ratings_writer` login. Provision its privileges
-with [ratings_writer_grants.sql](sql/ratings_writer_grants.sql) after the
-[schema migration](sql/ratings_schema.sql) is applied. The grants script
-assumes the login already exists.
+The personal repo runs at 3 a.m. and 8:17 a.m. Pacific, targeting the previous Pacific calendar day. Both triggers skip a complete snapshot. A manual dispatch can bypass the freshness check. Runs are serialized. No database password or external database is required.
+
+The runner starts PostgreSQL on a local-only socket. GitHub Actions caches a data-only dump for incremental updates. A missing cache causes a season rebuild. The cache holds public basketball inputs and derived ratings, so never put credentials or confidential information in it. Only the separate publish job can update the ratings-data branch. The coverage check rejects exports with fewer than 300 teams, 1,000 player rows or 98% game coverage for either metric. Partial coverage above that floor still triggers a retry.
+
+Adapted from Siddhu-S/ncaa-player-dashboard at e595c61899b50213dc9852c84c9f04368ca83cbd.
 
 The first run discovers completed Division I games from the NCAA schedule
 and ESPN scoreboards. Subsequent runs check the latest three game dates,
@@ -80,8 +73,7 @@ the original gaps, evidence, and decisions.
 Increment `INPUT_RULES_VERSION` when changing validation or source
 selection rules or shipping historical corrections. The first daily run
 after a version change revalidates previously processed games, including
-accepted games and open reviews. The workflow's **Revalidate previously
-processed games** option can also force a replay.
+accepted games and open reviews. The workflow's **Recheck all dates** option can also force a replay.
 
 `ratings.game_sources` identifies the evidence attached to each game.
 `ratings.game_metric_status` tracks each metric, its next retry, and its last
@@ -114,7 +106,7 @@ existing RAPM penalty and recency weights. The use of a statistical prior
 follows the general approach described in the
 [Dunks & Threes methodology](https://dunksandthrees.com/about/epm).
 
-The model reads accepted revisions from Supabase and publishes the snapshot
+The model reads accepted revisions from PostgreSQL and publishes the snapshot
 and player rows together in one transaction. The snapshot includes the
 input revisions, coverage counts, model version, and each metric's cutoff.
 Publication fails if a game previously included in the latest snapshot for
@@ -171,7 +163,7 @@ NCAA roster, a reviewed source ID can be recorded in `rapm_repairs.py`. When
 the NCAA roster later identifies that player by a unique same-team name, the
 daily job uses the NCAA ID for both source comparison and the season fit.
 
-The existing 7:30 a.m. Pacific workflow fetches the current SportsDataverse
+The daily workflow fetches the current SportsDataverse
 exports and revisits due fallback games every day. Accepted fallback rows
 have `sportsdataverse_review=pending` in their evidence. Review compares
 player IDs, playing time and box counts for BPM, and period, offensive and
@@ -192,7 +184,7 @@ order by game_date desc, game_key, metric;
 
 ## Dashboard CSV
 
-After publishing the Supabase snapshot, the daily workflow exports
+After publishing the PostgreSQL snapshot, the daily workflow exports
 `player-ratings.csv` to the `ratings-data` branch. The GitHub Pages Ratings
 tab loads the CSV in the background, so daily ratings updates do not require a site rebuild.
 The CSV contains the player ratings, their sample sizes, snapshot coverage,
