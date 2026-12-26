@@ -2,7 +2,7 @@
 
 Daily player ratings runs at 3 a.m. and 8:17 a.m. Pacific and publishes player-ratings.csv to the ratings-data branch. The initial December 24 snapshot and December 23 forecasts came from the shared dashboard.
 
-Daily projections checks for a newer game cutoff after successful ratings runs and again at 4:17 p.m. Pacific. It publishes validated player_projections.json on main. A manual verify_workspace run rebuilds without publishing. The personal-projection-model function signs a 90-second download for one fixed private archive. Only the forecast job receives the download credential. The archive checksum is pinned in PROJECTION_WORKSPACE_SHA256. Keep the private model out of commits, caches and artifacts.
+Daily projections checks for a newer game cutoff after successful ratings runs and again at 4:17 p.m. Pacific. It publishes validated player_projections.json on main. A manual verify_workspace run rebuilds without publishing. The personal-projection-model function signs a 90-second download for one fixed private archive. Only the forecast job receives the download credential. The archive checksum is pinned in PROJECTION_WORKSPACE_SHA256. Only the AES-256-GCM encrypted archive is cached, keyed by the pinned checksum. Keep plaintext out of commits, caches and artifacts. When rotating PROJECTION_CACHE_KEY, delete the old encrypted cache or increment the cache key version.
 
 The page folder holds the staging integration for later promotion. Both feeds load at runtime with bundled fallbacks. The current personal Pages build is unchanged. Supabase checks the feed at 8:45 a.m. Pacific and requests a stale-only GitHub refresh if needed. See the backup folder.
 

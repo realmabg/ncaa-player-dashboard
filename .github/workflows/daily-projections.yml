@@ -87,32 +87,47 @@ jobs:
           if len({r["team_id"] for r in rows}) < 300 or any(int(r["season"]) != season for r in rows):
               raise ValueError("Incomplete or wrong-season NCAA roster")
           PYTHON
-      - name: Prepare the private forecasting workspace
-        id: workspace
+      - name: Restore encrypted model
+        id: model
+        if: steps.cutoff.outputs.season != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/projection-model.enc
+          key: projection-encrypted-v1-${{ vars.PROJECTION_WORKSPACE_SHA256 }}
+      - name: Verify cached model or download once
+        id: bundle
         if: steps.cutoff.outputs.season != ''
         env:
+          CACHE_HIT: ${{ steps.model.outputs.cache-hit }}
+          PROJECTION_CACHE_KEY: ${{ secrets.PROJECTION_CACHE_KEY }}
           WORKSPACE_URL: ${{ secrets.PROJECTION_WORKSPACE_URL }}
           WORKSPACE_TOKEN: ${{ secrets.PROJECTION_WORKSPACE_TOKEN }}
           WORKSPACE_SHA256: ${{ vars.PROJECTION_WORKSPACE_SHA256 }}
         run: |
-          if [[ -z "$WORKSPACE_URL" || -z "$WORKSPACE_SHA256" ]]; then
-            echo "::error::The private forecasting workspace bundle is not configured."
-            echo "Forecast skipped. The private workspace bundle is not configured." >> "$GITHUB_STEP_SUMMARY"
-            exit 1
+          set -eu
+          umask 077
+          [[ "$PROJECTION_CACHE_KEY" =~ ^[a-f0-9]{64}$ && "$WORKSPACE_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          if [[ "$CACHE_HIT" == true ]] && node ratings/projections/model_cache.mjs restore; then
+            echo "Verified encrypted model cache. No Supabase download." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
-          if [[ ! "$WORKSPACE_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]]; then
-            echo "::error::PROJECTION_WORKSPACE_SHA256 must be a SHA-256 digest."
-            exit 1
-          fi
-          auth=()
-          if [[ -n "$WORKSPACE_TOKEN" ]]; then
-            auth=(--header "Authorization: Bearer $WORKSPACE_TOKEN")
-          fi
-          archive="$RUNNER_TEMP/projection-workspace.tar.gz"
+          [[ -n "$WORKSPACE_TOKEN" && -n "$WORKSPACE_URL" ]]
           curl --fail --silent --retry 3 --max-time 180 --location \
-            --proto '=https' --proto-redir '=https' "${auth[@]}" \
-            "$WORKSPACE_URL" --output "$archive"
-          echo "$WORKSPACE_SHA256  $archive" | sha256sum --check --status
+            --proto '=https' --proto-redir '=https' --header "Authorization: Bearer $WORKSPACE_TOKEN" \
+            "$WORKSPACE_URL" --output "$RUNNER_TEMP/projection-workspace.tar.gz"
+          node ratings/projections/model_cache.mjs save
+          echo "downloaded=true" >> "$GITHUB_OUTPUT"
+      - name: Save encrypted model only
+        if: steps.bundle.outputs.downloaded == 'true' && steps.model.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/projection-model.enc
+          key: projection-encrypted-v1-${{ vars.PROJECTION_WORKSPACE_SHA256 }}
+      - name: Prepare the private forecasting workspace
+        id: workspace
+        if: steps.cutoff.outputs.season != ''
+        run: |
+          archive="$RUNNER_TEMP/projection-workspace.tar.gz"
           mkdir "$RUNNER_TEMP/projection-workspace"
           tar -xzf "$archive" -C "$RUNNER_TEMP/projection-workspace" --no-same-owner --no-same-permissions
           python -m pip install -r "$RUNNER_TEMP/projection-workspace/requirements-pymc-lock.txt"
