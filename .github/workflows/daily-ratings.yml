@@ -1,0 +1,84 @@
+name: Daily player ratings
+on:
+  schedule:
+    - cron: '0 3 * * *'
+      timezone: America/Los_Angeles
+    - cron: '17 8 * * *'
+      timezone: America/Los_Angeles
+  workflow_dispatch:
+    inputs:
+      only_if_stale:
+        type: boolean
+        default: true
+        description: Skip a complete feed through yesterday
+      recheck_season:
+        type: boolean
+        default: false
+        description: Recheck all dates instead of only recent and missing dates
+permissions:
+  contents: read
+concurrency:
+  group: personal-ratings
+  cancel-in-progress: false
+jobs:
+  calculate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    outputs:
+      publish: ${{ steps.build.outputs.publish }}
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check yesterday's coverage
+        id: check
+        if: github.event_name == 'schedule' || (inputs.only_if_stale && !inputs.recheck_season)
+        run: echo "current=$(python3 ratings/daily/check_snapshot.py)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v6
+        if: steps.check.outputs.current != 'true'
+        with:
+          python-version: '3.14'
+      - if: steps.check.outputs.current != 'true'
+        run: |
+          python -m pip install -r ratings/daily/requirements.txt
+          python -m unittest discover -s ratings/daily
+      - uses: actions/cache/restore@v4
+        if: steps.check.outputs.current != 'true'
+        with:
+          path: .ratings-cache/season.dump
+          key: ratings-pg16-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ratings-pg16-v1-
+      - name: Calculate and check player ratings
+        id: build
+        if: steps.check.outputs.current != 'true'
+        env:
+          RECHECK: ${{ inputs.recheck_season }}
+        run: bash ratings/daily/run_isolated.sh
+      - uses: actions/cache/save@v4
+        if: steps.build.outputs.publish == 'true'
+        with:
+          path: .ratings-cache/season.dump
+          key: ratings-pg16-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: steps.build.outputs.publish == 'true'
+        with:
+          name: ratings
+          path: player-ratings.csv
+          retention-days: 2
+          if-no-files-found: error
+  publish:
+    needs: calculate
+    if: needs.calculate.outputs.publish == 'true'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: ratings
+      - run: bash ratings/daily/publish_csv.sh player-ratings.csv

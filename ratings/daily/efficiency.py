@@ -1,0 +1,120 @@
+"""Definitions for the season-to-date efficiency columns in the ratings feed."""
+
+PERCENT_STATS = {"three", "two", "ft", "ast", "orb", "drb", "personal_tov", "share", "usage"}
+STAT_KEYS = (
+    "three", "two", "ft", "ast", "orb", "drb", "tov", "stl", "blk", "foul",
+    "personal_tov", "fga", "fta", "share", "usage", "three_freq", "two_freq", "ftr",
+)
+STAT_SPECS = tuple(
+    {"key": key, "unit": "percent" if key in PERCENT_STATS else "ratio" if key == "ftr" else "per100"}
+    for key in STAT_KEYS
+)
+
+
+EFFICIENCY_METHOD = "efficiency-box-v4"
+GAME_AVERAGE_KEYS = ("ppg", "rpg", "apg")
+COLLEGE_FT_WEIGHT = 0.475
+REBOUND_ADJUSTMENT = 1.07
+
+
+def box_possessions(team):
+    """Estimate game possessions from one side of an official team box."""
+    return team["fga"] + COLLEGE_FT_WEIGHT * team["fta"] - team["orb"] + team["turnovers"]
+
+
+def ratio(numerator, denominator):
+    return numerator / denominator if denominator else 0.0
+
+
+def offensive_rebound_rate(team):
+    return ratio(team["orb"], team["orb_opportunities"])
+
+
+def team_offensive_possessions(team, rebound_rate):
+    missed_field_goals = team["fga"] - team["field_goals"]
+    return (team["fga"] + COLLEGE_FT_WEIGHT * team["fta"] + team["turnovers"]
+            - REBOUND_ADJUSTMENT * rebound_rate * missed_field_goals)
+
+
+def player_possessions(player, team, minute_share, rebound_rate):
+    """Attribute offensive possessions using the Dean Oliver box-score model."""
+    field_goals = player["two_made"] + player["threes"]
+    teammate_field_goals = minute_share * team["field_goals"] - field_goals
+    estimated_assists = minute_share * team["assists"] - player["assists"]
+    assisted_share = (
+        1.14 * minute_share * ratio(team["assists"] - player["assists"], team["field_goals"])
+        + (1 - minute_share) * ratio(estimated_assists, teammate_field_goals)
+    )
+    assisted_share = min(max(assisted_share, 0.0), 1.0)
+
+    field_goal_part = field_goals * (
+        1 - 0.5 * ratio(player["points"] - player["free_throws"], 2 * player["fga"]) * assisted_share
+    )
+    assist_part = 0.5 * player["assists"] * ratio(
+        team["points"] - team["free_throws"] - player["points"] + player["free_throws"],
+        2 * (team["fga"] - player["fga"]),
+    )
+    missed_ft_rate = 1 - ratio(player["free_throws"], player["fta"])
+    missed_team_ft_rate = 1 - ratio(team["free_throws"], team["fta"])
+    free_throw_part = (1 - missed_ft_rate**2) * COLLEGE_FT_WEIGHT * player["fta"]
+    team_scoring = (team["field_goals"] + (1 - missed_team_ft_rate**2) * COLLEGE_FT_WEIGHT * team["fta"])
+    team_play_rate = ratio(
+        team_scoring, team["fga"] + COLLEGE_FT_WEIGHT * team["fta"] + team["turnovers"]
+    )
+    rebound_weight = ratio(
+        (1 - rebound_rate) * team_play_rate,
+        (1 - rebound_rate) * team_play_rate + rebound_rate * (1 - team_play_rate),
+    )
+    rebound_credit = rebound_weight * team_play_rate
+    scoring = (
+        (field_goal_part + assist_part + free_throw_part)
+        * (1 - ratio(team["orb"], team_scoring) * rebound_credit)
+        + player["orb"] * rebound_credit
+    )
+
+    missed_field_goals = (player["fga"] - field_goals) * (1 - REBOUND_ADJUSTMENT * rebound_rate)
+    missed_free_throws = missed_ft_rate**2 * COLLEGE_FT_WEIGHT * player["fta"]
+    return scoring + missed_field_goals + missed_free_throws + player["turnovers"]
+
+
+def game_averages(totals):
+    return {
+        "ppg": float(totals["points"] / totals["games"]),
+        "rpg": float((totals["orb"] + totals["drb"]) / totals["games"]),
+        "apg": float(totals["assists"] / totals["games"]),
+    }
+
+
+def rates(totals, team):
+    """Return ratios of season totals, leaving zero-opportunity rates undefined."""
+    pairs = {
+        "three": ("threes", "three_attempts"),
+        "two": ("two_made", "two_attempts"),
+        "ft": ("free_throws", "fta"),
+        "tov": ("turnovers", "possessions"),
+        "foul": ("fouls", "possessions"),
+        "fga": ("fga", "possessions"),
+        "fta": ("fta", "possessions"),
+        "share": ("three_attempts", "fga"),
+        "three_freq": ("three_attempts", "possessions"),
+        "two_freq": ("two_attempts", "possessions"),
+        "ftr": ("fta", "fga"),
+    }
+    result = {key: float(totals[num] / totals[den]) for key, (num, den) in pairs.items()
+              if totals[den] > 0}
+    minute_share = totals["minutes"] / team["game_minutes"]
+    rebound_rate = offensive_rebound_rate(team)
+    personal_possessions = player_possessions(totals, team, minute_share, rebound_rate)
+    pooled = {
+        "orb": (totals["orb"], minute_share * team["orb_opportunities"]),
+        "drb": (totals["drb"], minute_share * team["drb_opportunities"]),
+        "ast": (totals["assists"], minute_share * team["field_goals"]
+                - totals["two_made"] - totals["threes"]),
+        "stl": (totals["steals"], minute_share * team["game_possessions"]),
+        "blk": (totals["blocks"], minute_share * team["opponent_two_attempts"]),
+        "usage": (personal_possessions, minute_share * team_offensive_possessions(team, rebound_rate)),
+        "personal_tov": (totals["turnovers"], personal_possessions),
+    }
+    result.update({key: float(count / exposure) for key, (count, exposure) in pooled.items()
+                   if exposure > 0 and count >= 0})
+    return result
