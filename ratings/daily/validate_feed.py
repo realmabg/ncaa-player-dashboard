@@ -25,3 +25,15 @@ def validate(path):
 
 if __name__ == "__main__":
     validate(sys.argv[1])
+
+
+def can_replace(previous, candidate):
+    """Do not lose games when retrying a cutoff or move a feed backward."""
+    before = date.fromisoformat(previous["through_date"])
+    after = date.fromisoformat(candidate["through_date"])
+    if after < before or candidate["efficiency_through_date"] < previous["efficiency_through_date"]:
+        return False
+    if after == before:
+        return all(int(candidate[k]) >= int(previous[k])
+                   for k in ("bpm_games_included", "rapm_games_included"))
+    return True
