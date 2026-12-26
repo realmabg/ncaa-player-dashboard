@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
-from efficiency import EFFICIENCY_METHOD, GAME_AVERAGE_KEYS, STAT_KEYS
+from efficiency import EFFICIENCY_METHOD, GAME_AVERAGE_KEYS, PROFILE_KEYS, STAT_KEYS
 
 CSV_URL = "https://raw.githubusercontent.com/realmabg/ncaa-player-dashboard/ratings-data/player-ratings.csv"
 PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -21,7 +21,7 @@ def published_cutoff():
     with urlopen(request, timeout=15) as response:
         row = next(csv.DictReader(io.TextIOWrapper(response, encoding="utf-8")), {})
     # A current feed must contain both the player ratings and the efficiency snapshot.
-    required = set(GAME_AVERAGE_KEYS) | {f"actual_{key}" for key in STAT_KEYS}
+    required = set(GAME_AVERAGE_KEYS + PROFILE_KEYS) | {f"actual_{key}" for key in STAT_KEYS}
     if (not row.get("calculated_at") or not required.issubset(row)
             or not row.get("model_version", "").endswith(f"+{EFFICIENCY_METHOD}")):
         return None
