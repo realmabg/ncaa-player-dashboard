@@ -1,4 +1,5 @@
 """Fill missing accepted inputs in the runner's local database from Supabase."""
+from datetime import date
 import json
 import os
 from urllib.request import Request, urlopen
@@ -27,6 +28,13 @@ def identity(game):
             sorted(str(game[field]) for field in ("home_team_id", "away_team_id")))
 
 
+def same_result(a, b):
+    def result(g):
+        return {str(g[side + "_team_id"]): g.get(side + "_score") for side in ("home", "away")}
+    scores = result(a)
+    return len(scores) == 2 and all(type(v) is int and v >= 0 for v in scores.values()) and scores == result(b)
+
+
 def accepted_rows(gaps, history):
     accepted = {}
     for item in history:
@@ -35,7 +43,12 @@ def accepted_rows(gaps, history):
             continue
         game = gaps[key]
         if identity(item) != identity(game):
-            raise ValueError(f"History game mismatch: {key}, local={identity(game)}, history={identity(item)}")
+            # A late ESPN tip can land on adjacent dates in different feeds.
+            delta = date.fromisoformat(identity(game)[0]) - date.fromisoformat(identity(item)[0])
+            if not (key[0].startswith("espn:") and abs(delta.days) == 1 and same_result(game, item)):
+                raise ValueError(f"History game mismatch: {key}, local={identity(game)}, history={identity(item)}")
+            print(f"Matched {key} by ESPN ID, teams and final score across adjacent dates")
+            item = dict(item, game_date=game["game_date"])
         if (key in accepted or not item["revision"] or
                 not isinstance(item["rows"], list) or not item["rows"]):
             raise ValueError(f"Invalid accepted input: {key}")
@@ -51,7 +64,8 @@ def recover(season, cutoff):
     gaps = {}
     for line in store.query(f"""
         select jsonb_build_object('game_key',g.game_key,'game_date',g.game_date,
-               'home_team_id',g.home_team_id,'away_team_id',g.away_team_id,'metric',s.metric)
+               'home_team_id',g.home_team_id,'away_team_id',g.away_team_id,
+               'home_score',g.home_score,'away_score',g.away_score,'metric',s.metric)
         from ratings.games g join ratings.game_metric_status s using(season,game_key)
         where g.season=2027 and g.game_date<='{cutoff}' and s.accepted_revision is null
         order by g.game_key,s.metric;

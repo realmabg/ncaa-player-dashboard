@@ -35,7 +35,7 @@ Deno.serve(async (req) => {
   try {
     const rows = await db.begin('read only', async sql => sql`
       select i.game_key, i.metric, i.revision, i.rows, i.accepted_at,
-             g.game_date::text, g.home_team_id, g.away_team_id, s.excluded_rows,
+             g.game_date::text, g.home_team_id, g.away_team_id, g.home_score, g.away_score, s.excluded_rows,
              jsonb_strip_nulls(jsonb_build_object(
                'team_rebounds', i.evidence->'team_rebounds',
                'team_rebounds_with_turnovers', i.evidence->'team_rebounds_with_turnovers',
