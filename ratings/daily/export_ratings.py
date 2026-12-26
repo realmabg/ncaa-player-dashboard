@@ -4,14 +4,14 @@ import csv
 import io
 from pathlib import Path
 
-from efficiency import GAME_AVERAGE_KEYS, STAT_KEYS
+from efficiency import GAME_AVERAGE_KEYS, PROFILE_KEYS, STAT_KEYS
 from ratings_store import query
 
 EFFICIENCY_COLUMNS = ",\n           ".join(
     f"p.details #>> '{{efficiency,{key}}}' as actual_{key}" for key in STAT_KEYS
 )
 GAME_AVERAGE_COLUMNS = ",\n           ".join(
-    f"p.details #>> '{{game_averages,{key}}}' as {key}" for key in GAME_AVERAGE_KEYS
+    f"p.details #>> '{{game_averages,{key}}}' as {key}" for key in GAME_AVERAGE_KEYS + PROFILE_KEYS
 )
 TEAM_GAMES_CTE = """
     team_games as (

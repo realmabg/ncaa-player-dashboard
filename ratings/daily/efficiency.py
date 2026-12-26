@@ -13,6 +13,7 @@ STAT_SPECS = tuple(
 
 EFFICIENCY_METHOD = "efficiency-box-v4"
 GAME_AVERAGE_KEYS = ("ppg", "rpg", "apg")
+PROFILE_KEYS = ("tpg", "pfpg", "spg", "bpg", "pf_per_40")
 COLLEGE_FT_WEIGHT = 0.475
 REBOUND_ADJUSTMENT = 1.07
 
@@ -82,6 +83,11 @@ def game_averages(totals):
         "ppg": float(totals["points"] / totals["games"]),
         "rpg": float((totals["orb"] + totals["drb"]) / totals["games"]),
         "apg": float(totals["assists"] / totals["games"]),
+        "tpg": float(totals["turnovers"] / totals["games"]),
+        "pfpg": float(totals["fouls"] / totals["games"]),
+        "spg": float(totals["steals"] / totals["games"]),
+        "bpg": float(totals["blocks"] / totals["games"]),
+        "pf_per_40": float(40 * totals["fouls"] / totals["minutes"]) if totals["minutes"] else None,
     }
 
 
