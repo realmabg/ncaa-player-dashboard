@@ -1,8 +1,10 @@
 # Daily BPM, RAPM and EPM
 
-The personal repo runs at 3 a.m. and 8:17 a.m. Pacific, targeting the previous Pacific calendar day. Both triggers skip a complete snapshot. A manual dispatch can bypass the freshness check. Runs are serialized. No database password or external database is required.
+The personal repo runs at 3 a.m. and 8:17 a.m. Pacific, targeting the previous Pacific calendar day. Both triggers skip a complete snapshot. A manual dispatch can bypass the freshness check. Runs are serialized. GitHub Actions uses a short-lived identity token for history recovery. It needs no Supabase database password.
 
 The runner starts PostgreSQL on a local-only socket. GitHub Actions caches a data-only dump for incremental updates. A missing cache causes a season rebuild. The cache holds public basketball inputs and derived ratings, so never put credentials or confidential information in it. Only the separate publish job can update the ratings-data branch. The coverage check rejects exports with fewer than 300 teams, 1,000 player rows or 98% game coverage for either metric. Partial coverage above that floor still triggers a retry.
+
+When RECOVER_SUPABASE_HISTORY is true, recover_history.py checks for missing BPM or RAPM inputs after collection. For the 2026–27 season it requests up to 20 game IDs at a time from the read-only personal-ratings-history function. The function accepts GitHub identity tokens only from the personal daily workflow on main. Recovery checks dates and team IDs, fills only missing inputs in local PostgreSQL and preserves review flags. It never imports another dashboard’s calculated ratings. A complete local season makes no history requests. Losing the cache can increase downloads during the rebuild. A failed history request stops publication and leaves the last feed in place.
 
 Adapted from Siddhu-S/ncaa-player-dashboard at e595c61899b50213dc9852c84c9f04368ca83cbd.
 
