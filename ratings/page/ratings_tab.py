@@ -15,7 +15,7 @@ from urllib.request import Request, urlopen
 import pandas as pd
 from shiny import reactive, render, ui
 
-from ratings.daily.efficiency import EFFICIENCY_METHOD, GAME_AVERAGE_KEYS, STAT_SPECS
+from ratings.daily.efficiency import EFFICIENCY_METHOD, GAME_AVERAGE_KEYS, PROFILE_KEYS, STAT_SPECS
 from ratings.projections.player_projections import (
     STAT_HEADERS, format_projection, projection_values, projections_for_season,
 )
@@ -163,7 +163,7 @@ def read_ratings(raw):
         frame[column] = pd.to_numeric(frame[column])
     if "team_games" in frame:
         frame["games"] = pd.to_numeric(frame["team_games"])
-    for column in GAME_AVERAGE_COLUMNS:
+    for column in (*GAME_AVERAGE_COLUMNS, *PROFILE_KEYS):
         frame[column] = pd.to_numeric(frame[column], errors="coerce") if column in frame else float("nan")
     if "epm" in frame:
         frame["epm"] = pd.to_numeric(frame["epm"], errors="coerce")
@@ -183,6 +183,8 @@ def bundled_ratings():
 
 def checked_snapshot(raw, previous=None):
     frame = read_ratings(raw)
+    if any(frame[key].isna().all() for key in PROFILE_KEYS) or not daily_efficiency(frame):
+        raise ValueError("Ratings feed lacks profile statistics")
     meta = frame.iloc[0]
     through = pd.Timestamp(meta["through_date"])
     if pd.isna(through) or int(meta["season"]) != 2027 or frame["through_date"].nunique() != 1:
@@ -335,14 +337,15 @@ def ratings_tab_server(input, session, *, watchlist, roster, team_key, open_prof
         if player["profile_id"]:
             open_profile(player["profile_id"])
             return
-        columns = {**dict(RATING_COLUMNS), "games": "Team Games", **GAME_AVERAGE_COLUMNS}
-        formats = {**dict.fromkeys(dict(RATING_COLUMNS), "+.2f"), "games": ".0f",
-                   **dict.fromkeys(GAME_AVERAGE_COLUMNS, ".1f")}
-        stats = [ui.tags.tr(ui.tags.th(label, scope="row"), ui.tags.td(format(value, formats[key])))
-                 for key, label in columns.items() if pd.notna(value := player.get(key))]
+        detail = ratings_detail(frame, player)
         ui.modal_show(ui.modal(
-            ui.div(ui.p(str(player["team"])), ui.tags.table(ui.tags.tbody(*stats), class_="table mb-0"),
-                   class_="p-3"),
+            ui.div(ui.p(str(player["team"])), ui.p(detail["source"]),
+                   ui.p(f"BPM {detail['bpm']} · RAPM {detail['rapm']} · EPM {detail['epm']}"),
+                   ui.h5("Season"),
+                   ui.div(*detail["season"], stat_box("AST'D FG%", None, None), class_="statline"),
+                   ui.h5("Efficiency"),
+                   ui.div(*detail["efficiency"], class_="statline"),
+                   ui.p("No verified Torvik match for shot tracking."), class_="p-3"),
             title=ui.TagList(
                 str(player["player_name"]),
                 ui.tags.button(type="button", class_="btn-close ms-3",
@@ -410,6 +413,8 @@ def ratings_tab_server(input, session, *, watchlist, roster, team_key, open_prof
             column, ascending = "rapm", False
         return ui.HTML(render_ratings_board(rows, column, ascending, watchlist.get(), forecasts.get()))
 
+    return stats_board
+
 
 def unique_player_ids(keys, player_ids):
     index = pd.Series(list(keys), dtype=object)
@@ -473,7 +478,10 @@ def linked_profile_ids(identities, season, roster, team_key, crosswalk):
                 continue
         if torvik_id and exact_torvik and torvik_id != exact_torvik:
             exact = None
-        matches.append(by_torvik.get(torvik_id) or exact)
+        candidate = by_torvik.get(torvik_id)
+        if candidate and teams_by_profile.get(candidate) != school:
+            candidate = None
+        matches.append((candidate or exact) if unique_identity else None)
     return matches
 
 
@@ -615,6 +623,68 @@ def watchlist_cell(player_id, player, team, saved):
         'onclick="Shiny.setInputValue(\'ratings_watchlist_toggle\',this.dataset.playerId,{priority:\'event\'})">'
         f'{star}</button></td>'
     )
+
+
+def stat_box(lbl, val, avg):
+    display = f"{val:.1f}" if pd.notna(val) else "—"
+    comparison = None
+    if pd.notna(val) and pd.notna(avg):
+        delta = round(float(val) - float(avg), 1) or 0.0
+        cls = "up" if delta > 0 else ("down" if delta < 0 else "")
+        comparison = ui.div(f"{delta:+.1f} vs avg", class_=f"delta {cls}")
+    return ui.div(ui.div(display, class_="num"), ui.div(lbl, class_="lbl"),
+                  comparison, class_="stat-cell")
+
+
+def ratings_detail(frame, player):
+    """Populate the original profile panels from the unfiltered daily board."""
+    def number(key, fmt):
+        value = player.get(key)
+        return format(value, fmt) if pd.notna(value) else "—"
+
+    games = frame["bpm_games"].replace(0, float("nan"))
+    mpg = frame["bpm_minutes"] / games
+    derived = {"mpg": mpg, "pf40": 40 * frame["pfpg"] / mpg.replace(0, float("nan"))}
+
+    def values(key):
+        if key in derived:
+            series = derived[key]
+            return series.loc[player.name], series.mean()
+        if key not in frame:
+            return None, None
+        return player.get(key), frame[key].mean()
+
+    def cell(label, key):
+        value, avg = values(key)
+        scale = 100 if label.endswith("%") else 1
+        scaled = value * scale if pd.notna(value) else None
+        return stat_box(label, scaled, avg * scale if pd.notna(avg) else None)
+
+    season = [
+        cell("MIN", "mpg"), cell("PTS", "ppg"), cell("REB", "rpg"), cell("AST", "apg"),
+        cell("TOV", "topg"), cell("FOUL", "pfpg"), cell("STL", "spg"), cell("BLK", "bpg"),
+        cell("FG%", "fg"), cell("3P%", "actual_three"), cell("FT%", "actual_ft"),
+    ]
+    efficiency = [
+        cell("eFG%", "efg"), cell("ORB%", "actual_orb"), cell("DRB%", "actual_drb"),
+        cell("AST%", "actual_ast"), cell("STL%", "actual_stl"), cell("BLK%", "actual_blk"),
+        cell("3P%", "actual_three"), cell("USG%", "actual_usage"), cell("FT%", "actual_ft"),
+        cell("FTR", "actual_ftr"), cell("TOV%", "actual_personal_tov"), cell("PF/40", "pf40"),
+    ]
+    bars = []
+    for label, key, maximum, fmt in (
+        ("PPG", "ppg", 30, ".1f"), ("RPG", "rpg", 14, ".1f"), ("APG", "apg", 12, ".1f"),
+        ("SPG", "spg", 4, ".1f"), ("BPG", "bpg", 4, ".1f"),
+        ("3P%", "actual_three", .55, ".1%"), ("TS%", "ts", .75, ".1%"),
+    ):
+        value, avg = values(key)
+        if pd.notna(value):
+            bars.append((label, value, avg, maximum, lambda v, f=fmt: format(v, f)))
+    source = (f"Ratings through {player['through_date']} · "
+              f"Box scores through {player['efficiency_through_date']}")
+    return dict(season=season, efficiency=efficiency, bars=bars, source=source,
+                games=number("bpm_games", ".0f"), mpg=f"{mpg.loc[player.name]:.1f}" if pd.notna(mpg.loc[player.name]) else "—",
+                epm=number("epm", "+.1f"), bpm=number("bpm", "+.1f"), rapm=number("rapm", "+.1f"))
 
 
 def render_ratings_board(rows, sort_column, ascending, watchlist, projections=None):
