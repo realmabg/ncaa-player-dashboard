@@ -131,15 +131,24 @@ def ratings_tab_ui(*, selected=False):
 
 async def fetch_feed(url):
     try:
+        return await asyncio.wait_for(fetch_bytes(url, {}), timeout=10)
+    except (OSError, asyncio.TimeoutError):
+        ref, path = url.split("/ncaa-player-dashboard/", 1)[1].split("/", 1)
+        api = f"https://api.github.com/repos/realmabg/ncaa-player-dashboard/contents/{path}?ref={ref}"
+        return await fetch_bytes(api, {"Accept": "application/vnd.github.raw+json"})
+
+
+async def fetch_bytes(url, headers):
+    try:
         from pyodide.http import pyfetch
     except ModuleNotFoundError:
         def fetch():
-            with urlopen(Request(url, headers={"Cache-Control": "no-cache"}), timeout=15) as response:
+            with urlopen(Request(url, headers={"Cache-Control": "no-cache", **headers}), timeout=15) as response:
                 return response.read()
 
         return await asyncio.to_thread(fetch)
 
-    response = await pyfetch(url, cache="no-cache")
+    response = await pyfetch(url, cache="no-cache", headers=headers)
     if not response.ok:
         raise OSError(f"Dashboard feed returned HTTP {response.status}")
     return await response.bytes()
