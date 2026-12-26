@@ -62,6 +62,31 @@ jobs:
             echo "season=$season" >> "$GITHUB_OUTPUT"
             echo "Projection target: $cutoff" >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Download and validate public inputs before using Supabase
+        if: steps.cutoff.outputs.season != ''
+        env:
+          SEASON: ${{ steps.cutoff.outputs.season }}
+        run: |
+          inputs="$RUNNER_TEMP/projection-inputs"
+          mkdir "$inputs"
+          pull=(curl --fail --silent --show-error --retry 3 --max-time 60 --location)
+          releases=https://github.com/sportsdataverse/sportsdataverse-data/releases/download
+          echo "Downloading NCAA rosters from SportsDataverse"
+          "${pull[@]}" "$releases/ncaa_mbb_team_rosters/ncaa_mbb_team_rosters_${SEASON}.csv.gz" -o "$inputs/rosters.csv.gz"
+          echo "Downloading Torvik advanced game box scores"
+          "${pull[@]}" "https://barttorvik.com/${SEASON}_all_advgames.json.gz" -o "$inputs/games.json.gz"
+          python - "$RUNNER_TEMP/player-ratings.csv" "$inputs" <<'PYTHON'
+          import csv, gzip, sys
+          from pathlib import Path
+          from ratings.projections.daily_projection_refresh import ratings_coverage, verify_archive
+          ratings, inputs = map(Path, sys.argv[1:])
+          season, cutoff, expected = ratings_coverage(ratings)
+          verify_archive(inputs / "games.json.gz", season, cutoff, expected)
+          with gzip.open(inputs / "rosters.csv.gz", "rt", encoding="utf-8-sig") as source:
+              rows = list(csv.DictReader(source))
+          if len({r["team_id"] for r in rows}) < 300 or any(int(r["season"]) != season for r in rows):
+              raise ValueError("Incomplete or wrong-season NCAA roster")
+          PYTHON
       - name: Prepare the private forecasting workspace
         id: workspace
         if: steps.cutoff.outputs.season != ''
@@ -100,13 +125,6 @@ jobs:
           VERIFY_WORKSPACE: ${{ inputs.verify_workspace }}
         run: |
           inputs="$RUNNER_TEMP/projection-inputs"
-          mkdir "$inputs"
-          pull=(curl --fail --silent --show-error --retry 3 --max-time 60 --location)
-          releases=https://github.com/sportsdataverse/sportsdataverse-data/releases/download
-          echo "Downloading NCAA rosters from SportsDataverse"
-          "${pull[@]}" "$releases/ncaa_mbb_team_rosters/ncaa_mbb_team_rosters_${SEASON}.csv.gz" -o "$inputs/rosters.csv.gz"
-          echo "Downloading Torvik advanced game box scores"
-          "${pull[@]}" "https://barttorvik.com/${SEASON}_all_advgames.json.gz" -o "$inputs/games.json.gz"
           options=()
           [[ "$VERIFY_WORKSPACE" != "true" ]] || options+=(--verify-workspace)
           python -m ratings.projections.daily_projection_refresh "$RUNNER_TEMP/player-ratings.csv" "${options[@]}" \

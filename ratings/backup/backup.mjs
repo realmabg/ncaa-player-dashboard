@@ -57,8 +57,8 @@ export async function runBackup({ getToken, fetcher = fetch, now = new Date() })
   const csv = await fetcher(`${feed}?watchdog=${now.getTime()}`, {
     headers: { 'Cache-Control': 'no-cache' },
     signal: AbortSignal.timeout(10000),
-  })
-  const cutoff = await publishedCutoff(csv)
+  }).catch(() => null)
+  const cutoff = csv ? await publishedCutoff(csv).catch(() => null) : null
   if (cutoff && cutoff >= expected) return { result: 'current', expected, cutoff }
 
   const token = await getToken()

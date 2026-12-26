@@ -20,3 +20,5 @@ for (const busy of [true,false]) {
   assert.equal(result.result,busy?'already_running':'dispatched')
   assert.equal(count,busy?0:1)
 }
+const unreachable = async () => { throw new Error('timeout') }
+assert.equal((await runBackup({now, getToken:async()=>null, fetcher:unreachable})).result, 'credential_required')
