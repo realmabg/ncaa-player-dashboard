@@ -10,6 +10,19 @@ from rebuild_espn_rapm import Play, replay, TEXAS_CUTOFF, repair_december_22_sub
 
 
 class DecemberCoverage(unittest.TestCase):
+    def test_partial_school_vote_replay_confirms_only_supported_minutes(self):
+        def row(minutes, points=3):
+            r = [0] * 53
+            r[8], r[47], r[48], r[51] = minutes, "UMES", "Isaiah Griffin", "ncaa:12195723"
+            r[daily.BOX_COLUMNS["points"]] = points
+            return r
+        disputes = [["UMES", "ncaa:12195723"], ["UMES", "other"]]
+        def check(rows):
+            return daily.corroborated_minutes([row(8.667)], rows, disputes)
+        self.assertEqual(check([row(8 + 38/60)]), {tuple(disputes[0]): "Isaiah Griffin"})
+        for rows in ([], [row(14)], [row(8.667, 4)], [row(8.667), row(14)]):
+            self.assertEqual(check(rows), {})
+
     def test_reversed_scores_require_exact_teams_and_original_score(self):
         for contest in ("6631139", "6639104", "6639465", "6630272", "6639116", "6654134",
                         "6643130", "6643388"):

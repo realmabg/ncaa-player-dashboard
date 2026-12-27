@@ -500,6 +500,21 @@ def majority_box(ncaa_rows, espn_rows, school_values, *, allow_partial=False, ke
     return resolved, votes, unresolved
 
 
+def corroborated_minutes(selected, replayed, disputes):
+    """Confirm individual playing times without replacing other source votes."""
+    def index(rows):
+        return unique(((row[47], row[51]), tuple(row)) for row in rows)
+    chosen, times = index(selected), index(replayed)
+    confirmed = {}
+    for pair in disputes:
+        player = tuple(pair)
+        a, b = chosen.get(player), times.get(player)
+        if (a and b and min(a[8], b[8]) > 0 and abs(a[8] - b[8]) <= 5 / 60
+                and all(a[c] == b[c] for c in BOX_COLUMNS.values())):
+            confirmed[player] = a[48]
+    return confirmed
+
+
 def replay_minutes(summary, event, *, corroboration_only=False):
     _, final, players, plays = espn_game(summary, event)
     competitors = summary["header"]["competitions"][0]["competitors"]
@@ -1066,6 +1081,22 @@ def collect(inputs, scratch, season, cutoff, dates, previous, stamp, *,
         verified_minutes = {vote["player_id"] for vote in (majority or {}).get("votes", ())
                             if vote["stat"] == "minutes"}
         minutes_disputes = [pair for pair in minutes_disputes if pair[1].removeprefix("ncaa:") not in verified_minutes]
+        # A school vote for one player must not suppress verification for others.
+        if minutes_disputes and majority and summary and neutral is not None:
+            try:
+                replayed = valid_box(espn_box(
+                    game, summary, teams, game_aliases, player_ids, jersey_ids, reviewed_ids,
+                    replay_minutes(summary, event), school_rows=verified_rows), game, teams)
+                confirmed = corroborated_minutes(candidates[chosen], replayed, minutes_disputes)
+                if confirmed:
+                    minutes_disputes = [p for p in minutes_disputes if tuple(p) not in confirmed]
+                    resolved = {f"{name} differs in minutes" for name in confirmed.values()}
+                    conflicts = [c for c in conflicts if c not in resolved]
+                    box_evidence["conflicts"] = conflicts
+                    box_evidence["minutes_confirmed_by_replay"] = list(confirmed)
+                    print(f"{gid}: playing time confirmed by replay for {list(confirmed.values())}")
+            except (KeyError, TypeError, ValueError) as error:
+                box_evidence["minutes_review"] = str(error)
         if chosen == "ncaa" and download_error:
             bpm = decision([], box_evidence, stamp, reason="ESPN box unavailable for minutes cross-check")
         elif conflicts or minutes_disputes:
