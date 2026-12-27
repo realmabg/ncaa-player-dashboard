@@ -14,3 +14,20 @@ class ProfileStats(unittest.TestCase):
         self.assertNotIn("fg", game_averages(dict(totals, fga=0)))
         self.assertEqual(values["rpg"], 4.5)
         self.assertEqual((values["orpg"], values["drpg"]), (.5, 4))
+
+class ThreePointFrequency(unittest.TestCase):
+    def test_season_possessions_and_minute_rounding(self):
+        from ratings.daily.efficiency import rates
+        team = dict(game_minutes=400, fga=600, field_goals=250, fta=180, free_throws=120,
+                    points=700, assists=150, turnovers=125, orb=110, orb_opportunities=400,
+                    drb_opportunities=390, game_possessions=715, opponent_two_attempts=350)
+        player = dict(minutes=123.25, possessions=210, fga=50, two_attempts=31, three_attempts=19,
+                      two_made=13, threes=8, fta=10, free_throws=8, points=58, orb=9, drb=20,
+                      assists=15, turnovers=6, steals=3, blocks=2, fouls=10)
+        result = rates(player, team)
+        possessions = 600 + .475 * 180 + 125 - 1.07 * (110 / 400) * 350
+        self.assertAlmostEqual(result["three_freq"], 19 / (.308 * possessions))
+        self.assertAlmostEqual(result["two_freq"], 31 / 210)
+        self.assertAlmostEqual(result["orb"], 9 / 123.25)
+        self.assertEqual(rates(dict(player, three_attempts=0), team)["three_freq"], 0)
+        self.assertNotIn("three_freq", rates(dict(player, minutes=.1), team))

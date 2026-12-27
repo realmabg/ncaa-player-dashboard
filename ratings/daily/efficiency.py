@@ -11,7 +11,7 @@ STAT_SPECS = tuple(
 )
 
 
-EFFICIENCY_METHOD = "efficiency-box-v5"
+EFFICIENCY_METHOD = "efficiency-box-v6"
 GAME_AVERAGE_KEYS = ("ppg", "rpg", "apg")
 PROFILE_KEYS = ("spg", "bpg", "topg", "pfpg", "fg", "efg", "ts", "orpg", "drpg")
 COLLEGE_FT_WEIGHT = 0.475
@@ -111,7 +111,6 @@ def rates(totals, team):
         "fga": ("fga", "possessions"),
         "fta": ("fta", "possessions"),
         "share": ("three_attempts", "fga"),
-        "three_freq": ("three_attempts", "possessions"),
         "two_freq": ("two_attempts", "possessions"),
         "ftr": ("fta", "fga"),
     }
@@ -120,14 +119,19 @@ def rates(totals, team):
     minute_share = totals["minutes"] / team["game_minutes"]
     rebound_rate = offensive_rebound_rate(team)
     personal_possessions = player_possessions(totals, team, minute_share, rebound_rate)
+    offensive_possessions = team_offensive_possessions(team, rebound_rate)
+    # Torvik 3PA/100 uses the season share of minutes rounded to 0.1
+    # percentage point. Keep the unrounded share for the other rates.
+    three_share = round(minute_share * 100, 1) / 100
     pooled = {
+        "three_freq": (totals["three_attempts"], three_share * offensive_possessions),
         "orb": (totals["orb"], minute_share * team["orb_opportunities"]),
         "drb": (totals["drb"], minute_share * team["drb_opportunities"]),
         "ast": (totals["assists"], minute_share * team["field_goals"]
                 - totals["two_made"] - totals["threes"]),
         "stl": (totals["steals"], minute_share * team["game_possessions"]),
         "blk": (totals["blocks"], minute_share * team["opponent_two_attempts"]),
-        "usage": (personal_possessions, minute_share * team_offensive_possessions(team, rebound_rate)),
+        "usage": (personal_possessions, minute_share * offensive_possessions),
         "personal_tov": (totals["turnovers"], personal_possessions),
     }
     result.update({key: float(count / exposure) for key, (count, exposure) in pooled.items()
