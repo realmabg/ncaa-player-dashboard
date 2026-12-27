@@ -156,7 +156,12 @@ def load_queue(season, cutoff, stamp):
       'due', coalesce((select jsonb_agg(distinct g.game_date) from ratings.games g
                        join ratings.game_metric_status s using (season,game_key)
                        where g.season={season} and g.game_date<='{cutoff}'
-                         and s.next_retry_at<='{stamp}'), '[]'));""")
+                         and (s.next_retry_at<='{stamp}' or (s.metric='bpm' and exists (
+                           select 1 from ratings.game_inputs i
+                           where (i.season,i.game_key,i.metric,i.revision)=
+                                 (s.season,s.game_key,s.metric,s.accepted_revision)
+                             and jsonb_array_length(i.evidence->'minutes_disputes')>0
+                         )))), '[]'));""")
     result = json.loads(data)
     return result["games"], result["due"], result["last_cutoff"], result["last_version"]
 
