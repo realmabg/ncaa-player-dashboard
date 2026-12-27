@@ -13,3 +13,4 @@ class ProfileStats(unittest.TestCase):
         self.assertAlmostEqual(values["ts"], 24 / (2 * (18 + .475 * 4)))
         self.assertNotIn("fg", game_averages(dict(totals, fga=0)))
         self.assertEqual(values["rpg"], 4.5)
+        self.assertEqual((values["orpg"], values["drpg"]), (.5, 4))
