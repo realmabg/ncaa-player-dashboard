@@ -11,9 +11,9 @@ STAT_SPECS = tuple(
 )
 
 
-EFFICIENCY_METHOD = "efficiency-box-v6"
+EFFICIENCY_METHOD = "efficiency-box-v7"
 GAME_AVERAGE_KEYS = ("ppg", "rpg", "apg")
-PROFILE_KEYS = ("spg", "bpg", "topg", "pfpg", "fg", "efg", "ts", "orpg", "drpg")
+PROFILE_KEYS = ("spg", "bpg", "topg", "pfpg", "fg", "efg", "ts", "orpg", "drpg", "stops_per_40")
 COLLEGE_FT_WEIGHT = 0.475
 REBOUND_ADJUSTMENT = 1.07
 
@@ -76,6 +76,30 @@ def player_possessions(player, team, minute_share, rebound_rate):
     missed_field_goals = (player["fga"] - field_goals) * (1 - REBOUND_ADJUSTMENT * rebound_rate)
     missed_free_throws = missed_ft_rate**2 * COLLEGE_FT_WEIGHT * player["fta"]
     return scoring + missed_field_goals + missed_free_throws + player["turnovers"]
+
+
+def stops_per_40(player, team):
+    """Dean Oliver defensive stops, using the same accepted games for both sides.
+
+    https://www.basketball-reference.com/about/ratings.html
+    The missed free-throw term uses 0.4, not the offensive possession weight.
+    """
+    minutes = player["minutes"]
+    if minutes <= 0 or team["game_minutes"] <= 0:
+        return None
+    offensive_rebound_share = ratio(team["opp_orb"], team["drb_opportunities"])
+    fg = ratio(team["opp_fgm"], team["opp_fga"])
+    fg_weight = ratio(fg * (1 - offensive_rebound_share),
+                      fg * (1 - offensive_rebound_share) + (1 - fg) * offensive_rebound_share)
+    miss_weight = fg_weight * (1 - REBOUND_ADJUSTMENT * offensive_rebound_share)
+    individual = (player["steals"] + player["blocks"] * miss_weight
+                  + player["drb"] * (1 - fg_weight))
+    unblocked_misses = team["opp_fga"] - team["opp_fgm"] - team["blocks"]
+    other_turnovers = team["opp_turnovers"] - team["steals"]
+    shared = (unblocked_misses * miss_weight + other_turnovers) * minutes / (5 * team["game_minutes"])
+    missed_ft = 1 - ratio(team["opp_ftm"], team["opp_fta"])
+    foul_credit = ratio(player["fouls"], team["fouls"]) * 0.4 * team["opp_fta"] * missed_ft ** 2
+    return float(40 * (individual + shared + foul_credit) / minutes)
 
 
 def game_averages(totals):

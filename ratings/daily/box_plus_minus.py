@@ -236,6 +236,10 @@ def season_bpm(game_rows, season, cutoff, *, include_box_id=False, listed_positi
                     orb_opportunities=own["orb"] + opponent["drb"],
                     drb_opportunities=own["drb"] + opponent["orb"],
                     opponent_two_attempts=opponent["two_attempts"],
+                    blocks=own["blocks"], steals=own["steals"], fouls=own["fouls"],
+                    opp_orb=opponent["orb"], opp_turnovers=opponent["turnovers"],
+                    opp_fga=opponent["fga"], opp_fgm=opponent["two_made"] + opponent["threes"],
+                    opp_fta=opponent["fta"], opp_ftm=opponent["free_throws"],
                 )
                 team_opportunities[team].update(
                     {key: own[key] for key in ("orb", "fga", "fta", "points", "free_throws", "assists", "turnovers")}
@@ -281,7 +285,10 @@ def season_bpm(game_rows, season, cutoff, *, include_box_id=False, listed_positi
             }
             if include_efficiency:
                 result[player_id, team]["efficiency"] = efficiency.rates(counts, team_opportunities[team])
-                result[player_id, team]["game_averages"] = efficiency.game_averages(counts)
+                result[player_id, team]["game_averages"] = {
+                    **efficiency.game_averages(counts),
+                    "stops_per_40": efficiency.stops_per_40(counts, team_opportunities[team]),
+                }
     print(f"BPM calculated for {len(result)} players from {len(matches)}/{len(games)} games. "
           f"Exclusions {dict(rejected)}")
     return result, max(accepted_dates).isoformat()

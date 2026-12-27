@@ -13,7 +13,7 @@ def validate(path):
     date.fromisoformat(first["through_date"])
     if any(row["through_date"] != first["through_date"] or row["season"] != first["season"] for row in rows):
         raise ValueError("Mixed seasons or dates")
-    for key in ("bpm", "rapm", "epm", "ppg", "apg", "rpg", "actual_three", "spg", "bpg", "topg", "pfpg", "fg", "efg", "ts", "orpg", "drpg"):
+    for key in ("bpm", "rapm", "epm", "ppg", "apg", "rpg", "actual_three", "spg", "bpg", "topg", "pfpg", "fg", "efg", "ts", "orpg", "drpg", "stops_per_40"):
         if not any(r[key] for r in rows):
             raise ValueError("Missing metric: " + key)
     expected = int(first["expected_games"])

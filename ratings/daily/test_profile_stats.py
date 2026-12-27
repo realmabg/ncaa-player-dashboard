@@ -31,3 +31,18 @@ class ThreePointFrequency(unittest.TestCase):
         self.assertAlmostEqual(result["orb"], 9 / 123.25)
         self.assertEqual(rates(dict(player, three_attempts=0), team)["three_freq"], 0)
         self.assertNotIn("three_freq", rates(dict(player, minutes=.1), team))
+
+
+class DefensiveStops(unittest.TestCase):
+    def test_individual_and_shared_credit(self):
+        from ratings.daily.efficiency import stops_per_40
+        team = dict(game_minutes=45, opp_fga=60, opp_fgm=30, opp_orb=10, drb_opportunities=40,
+                    blocks=5, steals=6, opp_turnovers=14, fouls=20, opp_fta=20, opp_ftm=15)
+        player = dict(minutes=30, steals=2, blocks=1, drb=4, fouls=3)
+        # FG weight = .75. Overtime contributes 225 team player-minutes.
+        weight = .75 * (1 - 1.07 * .25)
+        expected = 2 + weight + 4 * .25 + (25 * weight + 8) * 30 / 225 + .15 * .4 * 20 * .25**2
+        self.assertAlmostEqual(stops_per_40(player, team), expected * 40 / 30)
+        self.assertIsNone(stops_per_40(dict(player, minutes=0), team))
+        no_fouls = dict(team, opp_fta=0, opp_ftm=0, fouls=0)
+        self.assertAlmostEqual(stops_per_40(dict(player, fouls=0), no_fouls), (expected - .075) * 40 / 30)
